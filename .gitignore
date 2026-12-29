@@ -1,0 +1,15 @@
+# Build output and local copies
+build/
+dist/
+release/
+_backup*/
+__pycache__/
+*.pyc
+*.log
+
+# Personal install helper
+tools/send_app.py
+
+.DS_Store
+Thumbs.db
+desktop.ini

@@ -1,0 +1,34 @@
+<!DOCTYPE html><html lang="en"><meta charset="utf-8"><title>Tankz</title><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:#0c0a14;color:#d8d4e8;font:16px/1.4 system-ui,sans-serif;display:flex;gap:28px;align-items:center;justify-content:center;padding:20px;flex-wrap:wrap}
+canvas{width:min(100%,calc((100vh - 40px)*1.6),1280px);flex:1 1 640px;max-width:1280px;border-radius:14px;box-shadow:0 0 0 10px #1c1926,0 20px 60px #000;touch-action:none;display:block}
+#pads{display:grid;grid-template-columns:repeat(4,64px);gap:10px;padding:16px;background:#1c1926;border-radius:18px}#pads button{height:64px;border:0;border-radius:12px;background:#2a2636;color:#fff;font:600 13px system-ui;touch-action:none;text-shadow:0 1px 3px #000}#pads i{display:block;font:600 11px system-ui;opacity:.75}
+#side p{margin:12px 4px 0;font-size:14px;max-width:310px;color:#a8a2bc}
+</style>
+<canvas id="c" width="1280" height="800" aria-label="Tankz"></canvas>
+<div id="side"><div id="pads"></div><p>These are the MPC pads. On a keyboard: arrows aim, Space fires, W is the next weapon, A and D drive, P pauses. The mouse wheel turns the gun.</p></div>
+<script>
+const zip={wasm:"%%WASM%%",art:"%%ART%%"},$=i=>document.getElementById(i);
+const open_=async s=>{const b=Uint8Array.from(atob(s),c=>c.charCodeAt(0));return new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer())};
+(async()=>{
+ const wasi=new Proxy({},{get:(_,n)=>n==="proc_exit"?c=>{throw Error("exit "+c)}:()=>n.startsWith("fd_prestat")?8:52});
+ const code=await WebAssembly.compile(await open_(zip.wasm)),{exports:e}=await WebAssembly.instantiate(code,{wasi_snapshot_preview1:wasi});
+ e._initialize();const put=b=>{const p=e.room(b.length);new Uint8Array(e.memory.buffer).set(b,p)};
+ for(const k of["art"]){const b=await open_(zip[k]);put(b);if(!e.load(b.length))throw Error(k)}
+ let kept=null;try{kept=localStorage.getItem("tankz")}catch{}
+ if(kept)put(new TextEncoder().encode(kept));e.begin(Date.now()|0,kept?1:0);window.tankz=e;
+ const names=["Left","Right","More","Less","Fire","Weapon","Back","Ahead","Pause"],pads=[];
+ for(let r=3;r>=0;r--)for(let c=0;c<4;c++){const n=r*4+c,b=document.createElement("button");pads[n]=b;$("pads").append(b);b.onpointerdown=v=>{v.preventDefault();b.setPointerCapture(v.pointerId);wake();e.pad(n,1)};b.onpointerup=b.onpointercancel=()=>e.pad(n,0)}
+ const keys={ArrowLeft:0,ArrowRight:2,ArrowDown:1,ArrowUp:5,Space:3,Enter:3,KeyW:7,Tab:7,KeyA:4,KeyD:6,KeyP:15,Escape:15};
+ onkeydown=v=>{if(v.code in keys){v.preventDefault();wake();if(!v.repeat)e.pad(keys[v.code],1)}};onkeyup=v=>{if(v.code in keys)e.pad(keys[v.code],0)};
+ const cv=$("c"),g=cv.getContext("2d"),at=(w,v)=>{const r=cv.getBoundingClientRect();e.touch(w,(v.clientX-r.left)*1280/r.width|0,(v.clientY-r.top)*800/r.height|0)};
+ cv.onpointerdown=v=>{cv.setPointerCapture(v.pointerId);wake();at(0,v)};cv.onpointermove=v=>{if(v.buttons)at(1,v)};cv.onpointerup=v=>at(2,v);
+ cv.onwheel=v=>{v.preventDefault();e.knob(100,v.deltaY>0?1:-1)};
+ let ac;function wake(){if(ac){ac.resume();return}ac=new AudioContext({sampleRate:44100});const s=ac.createScriptProcessor(1024,0,2);s.onaudioprocess=v=>{const p=e.sound(1024),f=new Float32Array(e.memory.buffer,p,2048),l=v.outputBuffer.getChannelData(0),r=v.outputBuffer.getChannelData(1);for(let i=0;i<1024;i++){l[i]=f[2*i];r[i]=f[2*i+1]}};s.connect(ac.destination)}
+ document.onvisibilitychange=()=>{if(ac)document.hidden?ac.suspend():ac.resume()};
+ let last=performance.now(),n=0;const step=t=>{const p=e.draw(Math.max(0,t-last)/1000);last=t;g.putImageData(new ImageData(new Uint8ClampedArray(e.memory.buffer,p,1280*800*4),1280,800),0,0);
+  for(let i=0;i<16;i++){const c=e.light(i),a=e.action(i);pads[i].style.background=c?"#"+c.toString(16).padStart(6,"0"):"#2a2636";const s=(i+1)+"<i>"+(a<0?"&nbsp;":names[a])+"</i>";if(pads[i].s!==s)pads[i].innerHTML=pads[i].s=s}
+  const s=e.save();if(s){const m=new Uint8Array(e.memory.buffer,s);try{localStorage.setItem("tankz",new TextDecoder().decode(m.slice(0,m.indexOf(0))))}catch{}}
+  if(e.done()){location.reload();return}requestAnimationFrame(step)};requestAnimationFrame(step);
+})().catch(x=>{document.body.textContent="Tankz could not start: "+x.message});
+</script></html>
